@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#0b111a" />
+    <title>Napoleon Chat</title>
+    <link rel="stylesheet" href="/styles.css" />
+    <script src="/app.js" defer></script>
+  </head>
+  <body>
+    <main class="page">
+      <section class="chat-card" aria-label="Napoleon chatbot">
+        <header class="chat-header">
+          <button
+            class="menu-button"
+            id="sidebar-toggle"
+            type="button"
+            aria-label="Open sidebar"
+            aria-expanded="false"
+            aria-controls="sidebar"
+          >
+            <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+              <path d="M4 6h16M4 12h16M4 18h16" />
+            </svg>
+          </button>
+          <img class="avatar" src="/napoleon-avatar.png" alt="" aria-hidden="true" />
+          <div class="heading">
+            <h1>Napoleon Bonaparte</h1>
+            <p><span class="status-dot"></span> Waterloo, 1815</p>
+          </div>
+          <button class="reset-button" id="reset-chat" type="button">Start over</button>
+        </header>
+
+        <div class="conversation" id="conversation" role="log" aria-live="polite" aria-relevant="additions">
+          <p class="loading">Preparing the conversation…</p>
+        </div>
+
+        <div class="quick-replies" id="quick-replies" aria-label="Suggested replies"></div>
+
+        <form class="composer" id="chat-form">
+          <label class="visually-hidden" for="message-input">Write a message</label>
+          <input
+            id="message-input"
+            name="message"
+            type="text"
+            placeholder="Say hello, or ask about food, music, or your day…"
+            autocomplete="off"
+            maxlength="500"
+            required
+          />
+          <button id="send-button" type="submit" aria-label="Send message">
+            <span>Send</span>
+            <span aria-hidden="true">↑</span>
+          </button>
+        </form>
+        <p class="hint">Try daily life, feelings, food, music, hobbies, jokes, or Waterloo.</p>
+      </section>
+      <p class="page-note">A small historical conversation</p>
+    </main>
+    <button class="sidebar-backdrop" id="sidebar-backdrop" type="button" aria-label="Close sidebar" hidden></button>
+    <aside class="sidebar" id="sidebar" aria-label="Sidebar" aria-hidden="true" tabindex="-1" inert></aside>
+  </body>
+</html>
