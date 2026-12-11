@@ -4,8 +4,39 @@ const chatForm = document.querySelector("#chat-form");
 const messageInput = document.querySelector("#message-input");
 const sendButton = document.querySelector("#send-button");
 const resetButton = document.querySelector("#reset-chat");
+const sidebarToggle = document.querySelector("#sidebar-toggle");
+const sidebar = document.querySelector("#sidebar");
+const sidebarBackdrop = document.querySelector("#sidebar-backdrop");
 const startNodeId = "greeting";
 let currentNodeId = null;
+
+function setSidebarOpen(open) {
+  sidebar.classList.toggle("is-open", open);
+  sidebar.setAttribute("aria-hidden", String(!open));
+  sidebar.inert = !open;
+  sidebarBackdrop.hidden = !open;
+  sidebarToggle.setAttribute("aria-expanded", String(open));
+  sidebarToggle.setAttribute("aria-label", open ? "Close sidebar" : "Open sidebar");
+  document.body.classList.toggle("sidebar-open", open);
+
+  if (open) {
+    sidebar.focus();
+  } else {
+    sidebarToggle.focus();
+  }
+}
+
+sidebarToggle.addEventListener("click", () => {
+  setSidebarOpen(sidebarToggle.getAttribute("aria-expanded") !== "true");
+});
+
+sidebarBackdrop.addEventListener("click", () => setSidebarOpen(false));
+
+document.addEventListener("keydown", (event) => {
+  if (event.key === "Escape" && sidebarToggle.getAttribute("aria-expanded") === "true") {
+    setSidebarOpen(false);
+  }
+});
 
 function addMessage(role, text) {
   const message = document.createElement("article");
@@ -27,9 +58,38 @@ function addMessage(role, text) {
 function setBusy(busy) {
   sendButton.disabled = busy;
   messageInput.disabled = busy;
+  resetButton.disabled = busy;
   quickReplies.querySelectorAll("button").forEach((button) => {
     button.disabled = busy;
   });
+}
+
+function showTypingIndicator() {
+  conversation.querySelector(".loading")?.remove();
+
+  const message = document.createElement("article");
+  message.className = "message assistant typing-message";
+  message.setAttribute("role", "status");
+  message.setAttribute("aria-label", "Napoleon is typing");
+
+  const label = document.createElement("span");
+  label.className = "message-label";
+  label.textContent = "Napoleon";
+
+  const bubble = document.createElement("div");
+  bubble.className = "bubble typing-bubble";
+  bubble.setAttribute("aria-hidden", "true");
+
+  for (let index = 0; index < 3; index += 1) {
+    const dot = document.createElement("span");
+    dot.className = "typing-dot";
+    bubble.append(dot);
+  }
+
+  message.append(label, bubble);
+  conversation.append(message);
+  conversation.scrollTop = conversation.scrollHeight;
+  return message;
 }
 
 async function requestDialogue(payload) {
@@ -65,14 +125,18 @@ function showChoices(choices = []) {
 
 async function continueAtNode(nodeId) {
   setBusy(true);
+  const typingIndicator = showTypingIndicator();
   try {
     const data = await requestDialogue({ nodeId });
     currentNodeId = data.nodeId;
+    typingIndicator.remove();
     addMessage("assistant", data.message);
     showChoices(data.choices);
   } catch (error) {
+    typingIndicator.remove();
     addMessage("assistant", error.message);
   } finally {
+    typingIndicator.remove();
     setBusy(false);
     messageInput.focus();
   }
@@ -82,6 +146,7 @@ async function sendMessage(message) {
   addMessage("user", message);
   quickReplies.replaceChildren();
   setBusy(true);
+  const typingIndicator = showTypingIndicator();
 
   try {
     const data = await requestDialogue({ message, currentNodeId });
@@ -92,6 +157,7 @@ async function sendMessage(message) {
     }
 
     currentNodeId = data.contextNodeId || data.nodeId || currentNodeId;
+    typingIndicator.remove();
     addMessage("assistant", data.matched ? data.message : data.reply);
 
     if (data.matched) {
@@ -102,8 +168,10 @@ async function sendMessage(message) {
       ]);
     }
   } catch (error) {
+    typingIndicator.remove();
     addMessage("assistant", `I could not connect to the server. ${error.message}`);
   } finally {
+    typingIndicator.remove();
     setBusy(false);
     messageInput.focus();
   }
