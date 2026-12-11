@@ -56,7 +56,7 @@ function getEvaluationPolarity(message) {
 
 app.use(cors());
 app.use(express.json());
-app.use(express.static(path.join(__dirname, "public")));
+app.use(express.static(path.join(__dirname, "dist")));
 
 app.get("/api/health", (req, res) => {
   res.json({ status: "ok", message: "The historical chat server is running" });
