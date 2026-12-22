@@ -73,8 +73,12 @@ app.post("/api/chat", (req, res) => {
       return res.status(404).json({ error: "Dialogue node not found." });
     }
 
+    const topic = dialogues.topics.find((item) => item.nodeId === requestedNodeId);
+
     return res.json({
       matched: true,
+      topicId: topic?.id,
+      topicTitle: topic?.title,
       nodeId: requestedNodeId,
       message: node.message,
       choices: node.choices
@@ -147,34 +151,6 @@ app.post("/api/chat", (req, res) => {
     });
   }
 
-  if (previousNode?.choices?.length && affirmativeReplies.has(normalizedMessage)) {
-    const nextNodeId = previousNode.choices[0].nextNodeId;
-    const node = dialogues.nodes[nextNodeId];
-
-    return res.json({
-      matched: true,
-      topicId: "follow-up-yes",
-      topicTitle: "Yes",
-      nodeId: nextNodeId,
-      message: node.message,
-      choices: node.choices
-    });
-  }
-
-  if (previousNode?.choices?.length && negativeReplies.has(normalizedMessage)) {
-    const nextNodeId = previousNode.choices[previousNode.choices.length - 1].nextNodeId;
-    const node = dialogues.nodes[nextNodeId];
-
-    return res.json({
-      matched: true,
-      topicId: "follow-up-no",
-      topicTitle: "No",
-      nodeId: nextNodeId,
-      message: node.message,
-      choices: node.choices
-    });
-  }
-
   if (preferencePrefixes.some((prefix) => normalizedMessage.startsWith(`${prefix} `))) {
     const nodeId = currentNodeId === "user_preferences" ? "user_preference_followup" : "user_preferences";
     const node = dialogues.nodes[nodeId];
@@ -205,6 +181,18 @@ app.post("/api/chat", (req, res) => {
       topicId: "follow-up-choice",
       topicTitle: "Conversation choice",
       nodeId: typedChoice.nodeId,
+      message: node.message,
+      choices: node.choices
+    });
+  }
+
+  if (affirmativeReplies.has(normalizedMessage) || negativeReplies.has(normalizedMessage)) {
+    const node = dialogues.nodes.topics_help;
+    return res.json({
+      matched: true,
+      topicId: "clarification",
+      topicTitle: "Available Topics",
+      nodeId: "topics_help",
       message: node.message,
       choices: node.choices
     });
