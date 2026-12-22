@@ -7,7 +7,8 @@
     "dev": "concurrently -k \"node server.js\" \"vite --config vite.config.mjs\"",
     "build": "vite --config vite.config.mjs build",
     "prestart": "npm run build",
-    "start": "node server.js"
+    "start": "node server.js",
+    "test": "node --test MessageValidation.test.js"
   },
   "dependencies": {
     "cors": "^2.8.5",

@@ -2,6 +2,7 @@ const express = require("express");
 const cors = require("cors");
 const path = require("path");
 const dialogues = require("./dialogues.json");
+const { validateMessage } = require("./MessageValidation");
 
 const app = express();
 const PORT = 5000;
@@ -82,8 +83,9 @@ app.post("/api/chat", (req, res) => {
 
   const message = req.body?.message;
 
-  if (typeof message !== "string" || message.trim() === "") {
-    return res.status(400).json({ error: "Please send a message." });
+  const validation = validateMessage(message);
+  if (!validation.valid) {
+    return res.status(validation.status).json({ error: validation.error });
   }
 
   const normalizedMessage = normalizeText(message);
