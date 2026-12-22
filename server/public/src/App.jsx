@@ -1,7 +1,16 @@
 import { useEffect, useRef, useState } from "react";
 import napoleonAvatar from "../napoleon-avatar.png";
+import {
+  createChatId,
+  loadChatHistory,
+  saveChatHistory,
+  titleFromMessage,
+  titleFromTopic,
+  updateChatHistory
+} from "./chatHistory.js";
 
 const START_NODE_ID = "greeting";
+const MAX_MESSAGE_LENGTH = 500;
 
 function TypingIndicator() {
   return (
@@ -17,12 +26,16 @@ function TypingIndicator() {
 }
 
 function App() {
-  const [messages, setMessages] = useState([]);
-  const [choices, setChoices] = useState([]);
-  const [currentNodeId, setCurrentNodeId] = useState(null);
+  const [initialHistory] = useState(loadChatHistory);
+  const [sessions, setSessions] = useState(initialHistory.sessions);
+  const [activeId, setActiveId] = useState(() => initialHistory.active?.id || createChatId());
+  const [title, setTitle] = useState(initialHistory.active?.title || "New conversation");
+  const [messages, setMessages] = useState(initialHistory.active?.messages || []);
+  const [choices, setChoices] = useState(initialHistory.active?.choices || []);
+  const [currentNodeId, setCurrentNodeId] = useState(initialHistory.active?.currentNodeId || null);
   const [messageInput, setMessageInput] = useState("");
-  const [busy, setBusy] = useState(true);
-  const [typing, setTyping] = useState(true);
+  const [busy, setBusy] = useState(!initialHistory.active);
+  const [typing, setTyping] = useState(!initialHistory.active);
   const [sidebarOpen, setSidebarOpen] = useState(false);
 
   const conversationRef = useRef(null);
@@ -32,8 +45,18 @@ function App() {
   const sidebarWasOpen = useRef(false);
 
   useEffect(() => {
-    void continueAtNode(START_NODE_ID);
+    if (!initialHistory.active) void continueAtNode(START_NODE_ID);
   }, []);
+
+  useEffect(() => {
+    if (busy || !messages.some((message) => message.role === "user")) return;
+    const session = { id: activeId, title, messages, choices, currentNodeId };
+    setSessions((current) => updateChatHistory(current, session));
+  }, [activeId, title, messages, choices, currentNodeId, busy]);
+
+  useEffect(() => {
+    saveChatHistory(sessions, activeId);
+  }, [sessions, activeId]);
 
   useEffect(() => {
     if (conversationRef.current) {
@@ -82,6 +105,8 @@ function App() {
 
     try {
       const data = await requestDialogue({ nodeId });
+      const topicTitle = titleFromTopic(data);
+      if (topicTitle) setTitle(topicTitle);
       setCurrentNodeId(data.nodeId);
       setMessages((current) => [...current, { role: "assistant", text: data.message }]);
       setChoices(data.choices || []);
@@ -96,6 +121,7 @@ function App() {
 
   async function sendMessage(text) {
     setMessages((current) => [...current, { role: "user", text }]);
+    setTitle((current) => current === "New conversation" ? titleFromMessage(text) : current);
     setChoices([]);
     setBusy(true);
     setTyping(true);
@@ -104,10 +130,16 @@ function App() {
       const data = await requestDialogue({ message: text, currentNodeId });
 
       if (data.restart) {
-        setMessages([]);
-        setChoices([]);
+        setActiveId(createChatId());
+        setTitle("New conversation");
+        setMessages([{ role: "assistant", text: data.message }]);
+        setChoices(data.choices || []);
+        setCurrentNodeId(data.nodeId || START_NODE_ID);
+        return;
       }
 
+      const topicTitle = titleFromTopic(data);
+      if (topicTitle) setTitle(topicTitle);
       setCurrentNodeId(data.contextNodeId || data.nodeId || currentNodeId);
       setMessages((current) => [
         ...current,
@@ -144,6 +176,7 @@ function App() {
     if (busy) return;
 
     setMessages((current) => [...current, { role: "user", text: choice.text }]);
+    setTitle((current) => current === "New conversation" ? titleFromMessage(choice.text) : current);
     setChoices([]);
     void continueAtNode(choice.nextNodeId);
   }
@@ -151,10 +184,25 @@ function App() {
   function handleRestart() {
     if (busy) return;
 
+    setActiveId(createChatId());
+    setTitle("New conversation");
     setMessages([]);
     setChoices([]);
+    setMessageInput("");
     setCurrentNodeId(null);
+    setSidebarOpen(false);
     void continueAtNode(START_NODE_ID);
+  }
+
+  function openChat(session) {
+    if (busy) return;
+    setActiveId(session.id);
+    setTitle(session.title);
+    setMessages(session.messages);
+    setChoices(session.choices);
+    setCurrentNodeId(session.currentNodeId || null);
+    setMessageInput("");
+    setSidebarOpen(false);
   }
 
   return (
@@ -226,7 +274,7 @@ function App() {
               onChange={(event) => setMessageInput(event.target.value)}
               placeholder="Say hello, or ask about food, music, or your day…"
               autoComplete="off"
-              maxLength={500}
+              maxLength={MAX_MESSAGE_LENGTH}
               required
               disabled={busy}
             />
@@ -235,7 +283,12 @@ function App() {
               <span aria-hidden="true">↑</span>
             </button>
           </form>
-          <p className="hint">Try daily life, feelings, food, music, hobbies, jokes, or Waterloo.</p>
+          <p className="hint">
+            Try daily life, feelings, food, music, hobbies, jokes, or Waterloo.
+            {messageInput.length > 0 && (
+              <span> {messageInput.length}/{MAX_MESSAGE_LENGTH} characters</span>
+            )}
+          </p>
         </section>
         <p className="page-note">A small historical conversation</p>
       </main>
@@ -251,11 +304,38 @@ function App() {
         className={`sidebar${sidebarOpen ? " is-open" : ""}`}
         id="sidebar"
         ref={sidebarRef}
-        aria-label="Sidebar"
+        aria-label="Chat history"
         aria-hidden={!sidebarOpen}
         tabIndex={-1}
         inert={!sidebarOpen}
-      />
+      >
+        <div className="history-header">
+          <h2>Chat history</h2>
+          <button type="button" className="history-close" onClick={() => setSidebarOpen(false)} aria-label="Close chat history">×</button>
+        </div>
+        <button type="button" className="history-new" onClick={handleRestart} disabled={busy}>
+          New conversation
+        </button>
+        {sessions.length === 0 ? (
+          <p className="history-empty">Your conversations will appear here after you send a message.</p>
+        ) : (
+          <ul className="history-list">
+            {sessions.map((session) => (
+              <li key={session.id}>
+                <button
+                  type="button"
+                  className="history-item"
+                  aria-current={session.id === activeId ? "true" : undefined}
+                  onClick={() => openChat(session)}
+                  disabled={busy}
+                >
+                  {session.title}
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </aside>
     </>
   );
 }
